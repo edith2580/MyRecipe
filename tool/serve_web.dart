@@ -14,6 +14,7 @@ const _types = {
   '.css': 'text/css',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
+  '.pdf': 'application/pdf',
   '.ttf': 'font/ttf',
   '.otf': 'font/otf',
   '.bin': 'application/octet-stream',

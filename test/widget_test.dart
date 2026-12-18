@@ -22,6 +22,22 @@ void main() {
       expect(Ingredient.tryParse('돼지고기 앞다리살 300 g')!.name, '돼지고기 앞다리살');
     });
 
+    test('컵, 개', () {
+      final cup = Ingredient.tryParse('물 2컵')!;
+      expect((cup.name, cup.amount, cup.unit), ('물', '2', IngredientUnit.cup));
+      final egg = Ingredient.tryParse('계란3개')!;
+      expect((egg.name, egg.amount, egg.unit), ('계란', '3', IngredientUnit.piece));
+      expect(Ingredient.tryParse('밀가루 1/2 컵')!.amountLabel, '1/2컵');
+    });
+
+    test('컵, 개 단위도 저장 후 그대로 읽는다', () {
+      for (final unit in [IngredientUnit.cup, IngredientUnit.piece]) {
+        final back = Ingredient.fromJson(Ingredient(name: 'x', amount: '1', unit: unit).toJson());
+        expect(back.unit, unit);
+      }
+      expect(Ingredient(name: '양파', amount: '1', unit: IngredientUnit.piece).amountLabel, '1개');
+    });
+
     test('단위가 없으면 null', () {
       expect(Ingredient.tryParse('대파 1대'), isNull);
       expect(Ingredient.tryParse('소금 약간'), isNull);

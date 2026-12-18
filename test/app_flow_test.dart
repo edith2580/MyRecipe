@@ -130,6 +130,44 @@ void main() {
         expect(find.text('500ml'), findsOneWidget);
       });
 
+      for (final (label, width, oneLine) in [
+        ('폰(360dp)', 360.0, false),
+        ('탭(800dp)', 800.0, true),
+      ]) {
+        testWidgets('$label: 컵·개 단위를 한 번 탭으로 고른다 (넓으면 한 줄, 좁으면 단위를 아랫줄로)', (tester) async {
+          tester.view.physicalSize = Size(width, 900);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+
+          final store = (await tester.runAsync(newStore))!;
+          await tester.pumpWidget(
+            ChangeNotifierProvider.value(value: store, child: const MyRecipeApp()),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('레시피 추가'));
+          await tester.pumpAndSettle();
+          await tester.enterText(find.widgetWithText(TextField, '요리 이름'), '계란찜');
+
+          await tester.enterText(find.widgetWithText(TextField, '재료').first, '계란 3개');
+          await tester.testTextInput.receiveAction(TextInputAction.next);
+          await tester.pumpAndSettle();
+          await tester.enterText(find.widgetWithText(TextField, '재료').last, '물');
+          await tester.enterText(find.widgetWithText(TextField, '양').last, '1');
+          await tester.ensureVisible(find.text('컵').last);
+          await tester.tap(find.text('컵').last);
+          await tester.pump();
+
+          // 단위 버튼이 재료 이름 칸과 같은 줄인지
+          final nameY = tester.getCenter(find.widgetWithText(TextField, '물')).dy;
+          final unitY = tester.getCenter(find.text('컵').last).dy;
+          expect((nameY - unitY).abs() < 4, oneLine);
+
+          await tester.tap(find.text('저장'));
+          await tester.pumpAndSettle();
+          expect(store.recipes.single.ingredients.map((i) => i.amountLabel), ['3개', '1컵']);
+        });
+      }
+
       testWidgets('자주 쓰는 재료를 골라 한 번에 추가하고 분량을 이어서 입력', (tester) async {
         tester.view.physicalSize = const Size(360, 740);
         tester.view.devicePixelRatio = 1;

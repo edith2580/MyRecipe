@@ -248,6 +248,21 @@ class _BackupScreenState extends State<BackupScreen> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
               children: [
+                if (kIsWeb) ...[
+                  Card.filled(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        '웹 버전의 레시피는 서버가 아니라 지금 쓰는 브라우저 안에만 저장돼요. '
+                        '같은 브라우저, 같은 주소로 다시 열면 그대로 남아 있어요. '
+                        '다른 브라우저나 시크릿 창, 다른 주소(예: localhost ↔ 127.0.0.1)에서는 보이지 않고, '
+                        '브라우저의 사이트 데이터를 지우면 함께 지워지니 가끔 파일로 백업해 두세요.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ],
                 Text(
                   'WebDAV 서버',
                   style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),

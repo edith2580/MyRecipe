@@ -477,7 +477,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
                 ],
               ),
               Text(
-                '단위: ml · g · T(큰술) · t(작은술)',
+                '단위: ml · g · T(큰술) · t(작은술) · 컵 · 개',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -682,60 +682,76 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
 
   Widget _ingredientRow(int index) {
     final row = _rows[index];
+    final unitSelector = _UnitSelector(
+      value: row.unit,
+      onChanged: (u) => setState(() {
+        _dirty = true;
+        row.unit = u;
+        _lastUnit = u;
+      }),
+    );
+    final deleteButton = IconButton(
+      tooltip: '재료 삭제',
+      visualDensity: VisualDensity.compact,
+      icon: const Icon(Icons.close, size: 20),
+      onPressed: () => _removeRow(index),
+    );
     return Padding(
       key: row.key,
       padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: row.name,
-              focusNode: row.nameFocus,
-              textInputAction: TextInputAction.next,
-              onChanged: (_) => _markDirty(),
-              onSubmitted: (_) => _onNameSubmitted(index),
-              decoration: const InputDecoration(hintText: '재료', isDense: true),
-            ),
-          ),
-          const SizedBox(width: 6),
-          SizedBox(
-            width: 64,
-            child: TextField(
-              controller: row.amount,
-              focusNode: row.amountFocus,
-              textAlign: TextAlign.center,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              textInputAction: TextInputAction.next,
-              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9./~]'))],
-              onChanged: (_) => _markDirty(),
-              onSubmitted: (_) => _goToNextRow(index),
-              decoration: const InputDecoration(
-                hintText: '양',
-                isDense: true,
-                // 기본 좌우 여백(12)으로는 세 자리 숫자가 잘려서 줄인다.
-                contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final fields = [
+            Expanded(
+              child: TextField(
+                controller: row.name,
+                focusNode: row.nameFocus,
+                textInputAction: TextInputAction.next,
+                onChanged: (_) => _markDirty(),
+                onSubmitted: (_) => _onNameSubmitted(index),
+                decoration: const InputDecoration(hintText: '재료', isDense: true),
               ),
             ),
-          ),
-          const SizedBox(width: 6),
-          _UnitSelector(
-            value: row.unit,
-            onChanged: (u) => setState(() {
-              _dirty = true;
-              row.unit = u;
-              _lastUnit = u;
-            }),
-          ),
-          IconButton(
-            tooltip: '재료 삭제',
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.close, size: 20),
-            onPressed: () => _removeRow(index),
-          ),
-        ],
+            const SizedBox(width: 6),
+            SizedBox(
+              width: 64,
+              child: TextField(
+                controller: row.amount,
+                focusNode: row.amountFocus,
+                textAlign: TextAlign.center,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                textInputAction: TextInputAction.next,
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9./~]'))],
+                onChanged: (_) => _markDirty(),
+                onSubmitted: (_) => _goToNextRow(index),
+                decoration: const InputDecoration(
+                  hintText: '양',
+                  isDense: true,
+                  // 기본 좌우 여백(12)으로는 세 자리 숫자가 잘려서 줄인다.
+                  contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+                ),
+              ),
+            ),
+          ];
+          // 재료 이름 칸이 충분히 남으면 한 줄, 좁은 폰에서는 단위를 아래 줄로 내린다.
+          if (constraints.maxWidth >= _UnitSelector.width + _minOneLineRest) {
+            return Row(children: [...fields, const SizedBox(width: 6), unitSelector, deleteButton]);
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [...fields, deleteButton]),
+              const SizedBox(height: 6),
+              unitSelector,
+            ],
+          );
+        },
       ),
     );
   }
+
+  /// 단위를 같은 줄에 둘 때 나머지(재료 이름 최소 120 + 양 64 + 간격 + 삭제 버튼)에 필요한 폭
+  static const double _minOneLineRest = 120 + 6 + 64 + 6 + 40;
 }
 
 /// 편집 중인 내용 단락: 글(입력칸) 또는 이미지
@@ -791,9 +807,14 @@ class _IngredientRow {
   }
 }
 
-/// ml · g · T · t 를 한 번 탭으로 고르는 작은 토글
+/// ml · g · T · t · 컵 · 개 를 한 번 탭으로 고르는 작은 토글
 class _UnitSelector extends StatelessWidget {
   const _UnitSelector({required this.value, required this.onChanged});
+
+  static const double _cellWidth = 30;
+
+  /// 테두리를 포함한 전체 폭
+  static double get width => IngredientUnit.values.length * _cellWidth + 2;
 
   final IngredientUnit value;
   final ValueChanged<IngredientUnit> onChanged;
@@ -817,7 +838,7 @@ class _UnitSelector extends StatelessWidget {
               child: InkWell(
                 onTap: () => onChanged(u),
                 child: Container(
-                  width: 30,
+                  width: _cellWidth,
                   alignment: Alignment.center,
                   color: u == value ? scheme.primary : null,
                   child: Text(

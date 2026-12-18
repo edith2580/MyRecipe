@@ -1,7 +1,7 @@
 // 빌드한 웹 버전(build/web)을 로컬에서 띄우는 간단한 정적 파일 서버.
 //
 //   flutter build web
-//   dart run tool/serve_web.dart        # http://127.0.0.1:8080
+//   dart run tool/serve_web.dart        # http://localhost:8080
 //   dart run tool/serve_web.dart 9000   # 다른 포트
 import 'dart:io';
 
@@ -29,9 +29,15 @@ Future<void> main(List<String> args) async {
     exit(1);
   }
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
-  stdout.writeln('나만의 레시피 웹: http://127.0.0.1:$port');
+  stdout.writeln('나만의 레시피 웹: http://localhost:$port');
 
   await for (final req in server) {
+    // 브라우저 저장소(IndexedDB)는 주소마다 따로라서 127.0.0.1 로 열면 localhost 에서 저장한
+    // 레시피가 안 보인다. 항상 같은 주소(localhost)를 쓰도록 넘긴다.
+    if (req.requestedUri.host != 'localhost') {
+      req.response.redirect(req.requestedUri.replace(host: 'localhost'));
+      continue;
+    }
     var path = Uri.decodeComponent(req.uri.path);
     if (path.endsWith('/')) path += 'index.html';
     final file = File('${root.path}$path');

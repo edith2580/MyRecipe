@@ -70,7 +70,9 @@ void main() {
         for (var i = 0; i < 60; i++)
           Ingredient(name: '재료 $i', amount: '$i', unit: IngredientUnit.g),
       ],
-      blocks: [TextBlock([for (var i = 0; i < 120; i++) '$i. 순서대로 조리한다.'].join('\n'))],
+      blocks: [
+        TextBlock([for (var i = 0; i < 120; i++) '$i. 순서대로 조리한다.'].join('\n')),
+      ],
     );
     // 표지 1 + 재료 2쪽 이상 + 만드는 법 2쪽 이상
     expect(await _pageCount(long), greaterThanOrEqualTo(5));

@@ -2,6 +2,20 @@
     "version": "0.2.0",
     "configurations": [
         {
+            "name": "MyRecipe (Web - 내 브라우저, 데이터 유지)",
+            "request": "launch",
+            "type": "dart",
+            "program": "lib/main.dart",
+            "deviceId": "web-server",
+            "flutterMode": "debug",
+            "args": [
+                "--web-port",
+                "8080",
+                "--web-hostname",
+                "localhost"
+            ]
+        },
+        {
             "name": "MyRecipe (Web - Chrome)",
             "request": "launch",
             "type": "dart",

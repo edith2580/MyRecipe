@@ -1,15 +1,18 @@
 import 'dart:convert';
 
-/// 재료 단위. 요구사항에 따라 ml, g, T(큰술), t(작은술) 네 가지만 지원한다.
+/// 재료 단위: ml, g, T(큰술), t(작은술), 컵, 개.
+/// 저장할 때는 기호로 남기므로 값을 추가해도 기존 데이터와 호환된다.
 enum IngredientUnit {
   ml('ml', 'ml'),
   g('g', 'g'),
   tbsp('T', '큰술'),
-  tsp('t', '작은술');
+  tsp('t', '작은술'),
+  cup('컵', '컵'),
+  piece('개', '개');
 
   const IngredientUnit(this.symbol, this.koreanName);
 
-  /// 화면/PDF/저장에 쓰는 기호 (ml, g, T, t)
+  /// 화면/PDF/저장에 쓰는 기호 (ml, g, T, t, 컵, 개)
   final String symbol;
   final String koreanName;
 
@@ -47,11 +50,11 @@ class Ingredient {
 
   Ingredient copy() => Ingredient(name: name, amount: amount, unit: unit);
 
-  /// "간장 2T", "물 200ml", "설탕1.5 t" 같은 한 줄 입력을 재료로 해석한다.
+  /// "간장 2T", "물 200ml", "설탕1.5 t", "물 2컵", "계란 3개" 같은 한 줄 입력을 재료로 해석한다.
   /// 해석할 수 없으면 null.
   static Ingredient? tryParse(String text) {
     final m = RegExp(
-      r'^(.+?)\s*(\d+(?:[.,]\d+)?(?:/\d+)?)\s*(ml|ML|mL|g|G|T|t)\s*$',
+      r'^(.+?)\s*(\d+(?:[.,]\d+)?(?:/\d+)?)\s*(ml|ML|mL|g|G|T|t|컵|개)\s*$',
     ).firstMatch(text.trim());
     if (m == null) return null;
     final unitText = m.group(3)!;
@@ -59,6 +62,8 @@ class Ingredient {
       'T' => IngredientUnit.tbsp,
       't' => IngredientUnit.tsp,
       'g' || 'G' => IngredientUnit.g,
+      '컵' => IngredientUnit.cup,
+      '개' => IngredientUnit.piece,
       _ => IngredientUnit.ml,
     };
     return Ingredient(

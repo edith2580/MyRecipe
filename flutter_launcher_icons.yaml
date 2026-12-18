@@ -1,0 +1,21 @@
+# 앱 아이콘 생성 설정. 원본은 tool/make_app_icon.py 로 그린다.
+#   python tool/make_app_icon.py
+#   dart run flutter_launcher_icons
+flutter_launcher_icons:
+  image_path: "assets/icon/app_icon.png"
+
+  android: true
+  min_sdk_android: 21
+  # Android 8+ 적응형 아이콘 (바탕색 + 투명 전경), Android 13+ 테마 아이콘(단색)
+  adaptive_icon_background: "#E8642C"
+  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
+  adaptive_icon_monochrome: "assets/icon/app_icon_monochrome.png"
+
+  ios: true
+  remove_alpha_ios: true
+
+  web:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+    background_color: "#E8642C"
+    theme_color: "#E8642C"

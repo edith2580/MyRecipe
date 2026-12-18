@@ -58,6 +58,16 @@ flutter build web --release                  # 웹 (build/web 을 정적 호스�
 - 릴리즈 빌드는 R8로 코드·리소스를 줄입니다(`android/app/proguard-rules.pro`).
 - iOS 릴리즈(`flutter build ipa`)는 macOS + Xcode에서 Apple 개발자 계정으로 서명해야 합니다.
 
+## 앱 아이콘
+- 원본: `assets/icon/` (주황 바탕 + 김이 나는 그릇). `tool/make_app_icon.py`(Python + Pillow)로 그립니다.
+- Android(적응형·Android 13 테마 아이콘 포함), iOS, 웹 아이콘은 `flutter_launcher_icons.yaml` 설정으로 생성합니다.
+```bash
+python tool/make_app_icon.py        # 원본 다시 그리기 (모양을 바꿀 때만)
+dart run flutter_launcher_icons     # 플랫폼별 아이콘 생성
+```
+- 생성 도구가 `ios/Runner.xcodeproj/project.pbxproj`의 `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS`를
+  `AppIcon`으로 바꾸는 경우가 있습니다. 그 변경은 되돌리세요(`git checkout -- ios/Runner.xcodeproj/project.pbxproj`).
+
 ## 참고
 - PDF 한글 폰트: `assets/fonts/NotoSansKR-Regular.ttf`, `NotoSansKR-Bold.ttf`(SIL OFL 1.1)를 앱에 포함해
   오프라인에서도 PDF를 만듭니다.
@@ -80,4 +90,5 @@ lib/
   screens/                      메인, 상세, 입력, 카테고리 관리, 백업 화면
 tool/serve_web.dart             build/web 로컬 서버
 tool/create_keystore.ps1        Android 릴리즈 서명 키 만들기
+tool/make_app_icon.py           앱 아이콘 원본 그리기
 ```

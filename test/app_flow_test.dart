@@ -97,6 +97,61 @@ void main() {
         expect(find.text('500ml'), findsOneWidget);
       });
 
+      testWidgets('자주 쓰는 재료를 골라 한 번에 추가하고 분량을 이어서 입력', (tester) async {
+        tester.view.physicalSize = const Size(360, 740);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        final store = (await tester.runAsync(newStore))!;
+        await tester.pumpWidget(
+          ChangeNotifierProvider.value(value: store, child: const MyRecipeApp()),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('레시피 추가'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.widgetWithText(TextField, '요리 이름'), '불고기');
+
+        // 직접 입력한 재료 뒤에 자주 쓰는 재료가 붙어야 한다.
+        await tester.enterText(find.widgetWithText(TextField, '재료').first, '소고기 300g');
+        await tester.testTextInput.receiveAction(TextInputAction.next);
+        await tester.pumpAndSettle();
+
+        Future<void> openSheet() async {
+          await tester.ensureVisible(find.text('자주 쓰는 재료'));
+          await tester.tap(find.text('자주 쓰는 재료'));
+          await tester.pumpAndSettle();
+        }
+
+        await openSheet();
+        for (final name in ['간장', '설탕', '마늘']) {
+          await tester.tap(find.widgetWithText(FilterChip, name));
+        }
+        await tester.pump();
+        await tester.tap(find.text('3개 추가'));
+        await tester.pumpAndSettle();
+
+        // 첫 번째로 추가한 재료(간장)의 분량 칸에 포커스 → 엔터로 다음 재료 분량 칸
+        for (final amount in ['2', '1', '0.5']) {
+          tester.testTextInput.enterText(amount);
+          await tester.testTextInput.receiveAction(TextInputAction.next);
+          await tester.pumpAndSettle();
+        }
+
+        // 이미 추가한 재료는 다시 고를 수 없다.
+        await openSheet();
+        expect(find.text('간장 (추가됨)'), findsOneWidget);
+        expect(find.text('소금'), findsOneWidget);
+        await tester.tap(find.text('취소'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('저장'));
+        await tester.pumpAndSettle();
+
+        final saved = store.recipes.single.ingredients;
+        expect(saved.map((i) => i.name), ['소고기', '간장', '설탕', '마늘']);
+        expect(saved.map((i) => i.amountLabel), ['300g', '2T', '1T', '0.5T']);
+      });
+
       test('백업 zip 으로 레시피와 사진을 복원한다', () async {
         final store = await newStore();
         final cat = await store.addCategory('국/찌개');

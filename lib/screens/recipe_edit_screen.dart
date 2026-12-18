@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../data/recipe_store.dart';
+import '../models/common_ingredients.dart';
 import '../models/recipe.dart';
 import '../services/image_storage.dart';
 import '../widgets/recipe_card.dart';
@@ -188,9 +189,53 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
   void _goToNextRow(int index) {
     if (index == _rows.length - 1) {
       _addRow();
-    } else {
-      _rows[index + 1].nameFocus.requestFocus();
+      return;
     }
+    final next = _rows[index + 1];
+    // 자주 쓰는 재료로 이름만 채워진 줄이면 바로 분량 칸으로
+    if (next.name.text.trim().isNotEmpty && next.amount.text.trim().isEmpty) {
+      next.amountFocus.requestFocus();
+    } else {
+      next.nameFocus.requestFocus();
+    }
+  }
+
+  /// 자주 쓰는 재료 선택 창을 열고, 고른 재료를 재료 목록에 추가한다.
+  Future<void> _pickCommonIngredients() async {
+    FocusScope.of(context).unfocus();
+    final existing = {for (final r in _rows) r.name.text.trim()};
+    final picked = await showModalBottomSheet<List<(String, IngredientUnit)>>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _CommonIngredientSheet(existing: existing),
+    );
+    if (picked == null || picked.isEmpty || !mounted) return;
+
+    // 끝에 있는 빈 줄부터 채우고, 모자라면 줄을 늘린다.
+    var slot = _rows.length;
+    while (slot > 0 && _rows[slot - 1].isBlank) {
+      slot--;
+    }
+    final firstNew = slot;
+    setState(() {
+      _dirty = true;
+      for (final (name, unit) in picked) {
+        if (slot < _rows.length) {
+          _rows[slot]
+            ..name.text = name
+            ..unit = unit;
+        } else {
+          _rows.add(_IngredientRow(name: name, unit: unit));
+        }
+        slot++;
+      }
+      if (!_rows.last.isBlank) _rows.add(_IngredientRow(unit: _lastUnit));
+    });
+    // 바로 분량을 입력할 수 있게 첫 번째로 추가한 재료의 분량 칸으로 이동
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _rows[firstNew].amountFocus.requestFocus();
+    });
   }
 
   /// 재료 이름 칸에서 완료를 누르면: "간장 2T" 형태면 자동으로 나눠 넣고 다음 줄로,
@@ -339,13 +384,20 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
                 ),
               ),
               for (var i = 0; i < _rows.length; i++) _ingredientRow(i),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: _addRow,
-                  icon: const Icon(Icons.add),
-                  label: const Text('재료 추가'),
-                ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton.icon(
+                    onPressed: _addRow,
+                    icon: const Icon(Icons.add),
+                    label: const Text('재료 추가'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _pickCommonIngredients,
+                    icon: const Icon(Icons.playlist_add),
+                    label: const Text('자주 쓰는 재료'),
+                  ),
+                ],
               ),
               Text(
                 '단위: ml · g · T(큰술) · t(작은술)',
@@ -555,6 +607,8 @@ class _IngredientRow {
   final amountFocus = FocusNode();
   IngredientUnit unit;
 
+  bool get isBlank => name.text.trim().isEmpty && amount.text.trim().isEmpty;
+
   void dispose() {
     name.dispose();
     amount.dispose();
@@ -603,6 +657,83 @@ class _UnitSelector extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// 자주 쓰는 재료를 여러 개 골라 한 번에 추가하는 창
+class _CommonIngredientSheet extends StatefulWidget {
+  const _CommonIngredientSheet({required this.existing});
+
+  /// 이미 재료 목록에 있는 이름 (중복 추가 방지)
+  final Set<String> existing;
+
+  @override
+  State<_CommonIngredientSheet> createState() => _CommonIngredientSheetState();
+}
+
+class _CommonIngredientSheetState extends State<_CommonIngredientSheet> {
+  final _selected = <String>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final count = _selected.length;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('자주 쓰는 재료', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              '추가할 재료를 모두 고르세요. 분량은 추가한 뒤 입력해요.',
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (name, unit) in commonIngredients)
+                  if (widget.existing.contains(name))
+                    FilterChip(label: Text('$name (추가됨)'), selected: false, onSelected: null)
+                  else
+                    FilterChip(
+                      label: Text(name),
+                      tooltip: '기본 단위 ${unit.symbol}(${unit.koreanName})',
+                      // 체크 표시가 붙으면 칩 폭이 바뀌어 줄바꿈이 달라지므로 색으로만 표시
+                      showCheckmark: false,
+                      selected: _selected.contains(name),
+                      onSelected: (on) => setState(() {
+                        on ? _selected.add(name) : _selected.remove(name);
+                      }),
+                    ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('취소')),
+                const Spacer(),
+                FilledButton.icon(
+                  onPressed: count == 0
+                      ? null
+                      : () => Navigator.pop(context, [
+                          // 목록 순서대로 추가
+                          for (final item in commonIngredients)
+                            if (_selected.contains(item.$1)) item,
+                        ]),
+                  icon: const Icon(Icons.add),
+                  label: Text(count == 0 ? '추가' : '$count개 추가'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

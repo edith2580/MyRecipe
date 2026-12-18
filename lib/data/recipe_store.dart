@@ -51,7 +51,7 @@ class RecipeStore extends ChangeNotifier {
     if (q.isEmpty) return recipes;
     return _recipes.where((r) {
       if (r.title.toLowerCase().contains(q)) return true;
-      if (r.content.toLowerCase().contains(q)) return true;
+      if (r.contentText.toLowerCase().contains(q)) return true;
       return r.ingredients.any((i) => i.name.toLowerCase().contains(q));
     }).toList();
   }
@@ -112,7 +112,8 @@ class RecipeStore extends ChangeNotifier {
 
   // ---------- 백업/복원 ----------
 
-  static const backupFormatVersion = 1;
+  /// 2: 대표 사진 + 본문 블록. 1(내용 한 칸 + 사진 목록) 백업도 읽어서 변환한다.
+  static const backupFormatVersion = 2;
 
   Map<String, dynamic> exportData() => {
     'app': 'my_recipe',

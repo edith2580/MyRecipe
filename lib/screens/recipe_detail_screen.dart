@@ -19,7 +19,6 @@ class RecipeDetailScreen extends StatefulWidget {
 
 class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   bool _busy = false;
-  int _page = 0;
 
   Future<void> _runPdf(Recipe recipe, String? categoryName, {required bool share}) async {
     setState(() => _busy = true);
@@ -76,7 +75,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
         slivers: [
           SliverAppBar(
             pinned: true,
-            expandedHeight: recipe.photos.isEmpty ? null : 300,
+            expandedHeight: recipe.coverPhoto == null ? null : 300,
             title: Text(recipe.title),
             actions: [
               IconButton(
@@ -112,9 +111,14 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 ],
               ),
             ],
-            flexibleSpace: recipe.photos.isEmpty
+            flexibleSpace: recipe.coverPhoto == null
                 ? null
-                : FlexibleSpaceBar(background: _photoPager(recipe)),
+                : FlexibleSpaceBar(
+                    background: GestureDetector(
+                      onTap: () => _openViewer(recipe, recipe.coverPhoto!),
+                      child: RecipePhoto(recipe.coverPhoto),
+                    ),
+                  ),
             bottom: _busy
                 ? const PreferredSize(
                     preferredSize: Size.fromHeight(4),
@@ -169,7 +173,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                   ),
                   const SizedBox(height: 24),
                 ],
-                if (recipe.content.trim().isNotEmpty) ...[
+                if (recipe.blocks.isNotEmpty) ...[
                   Text(
                     '내용',
                     style: theme.textTheme.titleMedium?.copyWith(
@@ -178,10 +182,23 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  SelectableText(
-                    recipe.content,
-                    style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
-                  ),
+                  for (final block in recipe.blocks)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: switch (block) {
+                        TextBlock(:final text) => SelectableText(
+                          text,
+                          style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
+                        ),
+                        ImageBlock(:final photo) => GestureDetector(
+                          onTap: () => _openViewer(recipe, photo),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: RecipePhoto(photo, fit: BoxFit.fitWidth),
+                          ),
+                        ),
+                      },
+                    ),
                 ],
               ],
             ),
@@ -191,39 +208,13 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     );
   }
 
-  Widget _photoPager(Recipe recipe) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        PageView.builder(
-          itemCount: recipe.photos.length,
-          onPageChanged: (i) => setState(() => _page = i),
-          itemBuilder: (context, i) => GestureDetector(
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => _PhotoViewer(photos: recipe.photos, initial: i),
-              ),
-            ),
-            child: RecipePhoto(recipe.photos[i]),
-          ),
-        ),
-        if (recipe.photos.length > 1)
-          Positioned(
-            right: 12,
-            bottom: 12,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: Colors.black54,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                '${_page.clamp(0, recipe.photos.length - 1) + 1} / ${recipe.photos.length}',
-                style: const TextStyle(color: Colors.white, fontSize: 12),
-              ),
-            ),
-          ),
-      ],
+  /// 대표 사진과 본문 이미지를 한꺼번에 넘겨 보는 전체 화면
+  void _openViewer(Recipe recipe, String photo) {
+    final photos = recipe.photos;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _PhotoViewer(photos: photos, initial: photos.indexOf(photo)),
+      ),
     );
   }
 }

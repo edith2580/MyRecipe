@@ -14,7 +14,8 @@ class SqfliteRecipeDb implements RecipeDb {
     path ??= p.join(await getDatabasesPath(), 'my_recipe.db');
     final db = await openDatabase(
       path,
-      version: 1,
+      // v2: 대표 사진(cover_photo) + 본문 블록(blocks). 이전 행은 읽을 때 변환한다.
+      version: 2,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
         await db.execute('''
@@ -31,11 +32,19 @@ class SqfliteRecipeDb implements RecipeDb {
             ingredients TEXT NOT NULL DEFAULT '[]',
             content TEXT NOT NULL DEFAULT '',
             photos TEXT NOT NULL DEFAULT '[]',
+            cover_photo TEXT,
+            blocks TEXT,
             created_at INTEGER NOT NULL,
             updated_at INTEGER NOT NULL
           )''');
         for (var i = 0; i < RecipeDb.defaultCategories.length; i++) {
           await db.insert('categories', {'name': RecipeDb.defaultCategories[i], 'sort_order': i});
+        }
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute('ALTER TABLE recipes ADD COLUMN cover_photo TEXT');
+          await db.execute('ALTER TABLE recipes ADD COLUMN blocks TEXT');
         }
       },
     );

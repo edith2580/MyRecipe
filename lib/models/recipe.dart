@@ -93,18 +93,51 @@ class RecipeCategory {
   );
 }
 
+/// 레시피 본문을 이루는 단락. 글과 이미지를 원하는 순서로 쌓는다.
+sealed class RecipeBlock {
+  const RecipeBlock();
+
+  Map<String, dynamic> toJson();
+
+  /// 알 수 없는 형식이면 null (이후 버전에서 블록 종류가 늘어나도 나머지는 읽는다)
+  static RecipeBlock? fromJson(Map<String, dynamic> json) => switch (json['type']) {
+    'text' => TextBlock(json['text'] as String? ?? ''),
+    'image' when json['photo'] is String => ImageBlock(json['photo'] as String),
+    _ => null,
+  };
+}
+
+class TextBlock extends RecipeBlock {
+  const TextBlock(this.text);
+
+  final String text;
+
+  @override
+  Map<String, dynamic> toJson() => {'type': 'text', 'text': text};
+}
+
+class ImageBlock extends RecipeBlock {
+  const ImageBlock(this.photo);
+
+  /// 사진 보관소 기준 이름
+  final String photo;
+
+  @override
+  Map<String, dynamic> toJson() => {'type': 'image', 'photo': photo};
+}
+
 class Recipe {
   Recipe({
     this.id,
     required this.title,
     this.categoryId,
     List<Ingredient>? ingredients,
-    this.content = '',
-    List<String>? photos,
+    this.coverPhoto,
+    List<RecipeBlock>? blocks,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) : ingredients = ingredients ?? [],
-       photos = photos ?? [],
+       blocks = blocks ?? [],
        createdAt = createdAt ?? DateTime.now(),
        updatedAt = updatedAt ?? DateTime.now();
 
@@ -112,62 +145,125 @@ class Recipe {
   String title;
   int? categoryId;
   List<Ingredient> ingredients;
-  String content;
 
-  /// 앱 내부 images 폴더 기준 파일 이름 목록 (기기 간 복원을 위해 절대 경로를 저장하지 않음)
-  List<String> photos;
+  /// 대표 사진 (목록 썸네일, 상세 화면 상단, PDF 첫머리)
+  String? coverPhoto;
+
+  /// 본문: 글 단락과 이미지를 입력한 순서대로
+  List<RecipeBlock> blocks;
   DateTime createdAt;
   DateTime updatedAt;
 
-  String? get coverPhoto => photos.isEmpty ? null : photos.first;
+  /// 이 레시피가 쓰는 모든 사진 이름 (대표 사진 + 본문 이미지).
+  /// 사진 보관소 기준 이름이라 백업/복원 시 기기가 바뀌어도 경로가 깨지지 않는다.
+  List<String> get photos => [
+    ?coverPhoto,
+    for (final b in blocks)
+      if (b is ImageBlock) b.photo,
+  ];
+
+  /// 목록에 보여 줄 사진: 대표 사진, 없으면 본문 첫 이미지
+  String? get thumbnail {
+    if (coverPhoto != null) return coverPhoto;
+    for (final b in blocks) {
+      if (b is ImageBlock) return b.photo;
+    }
+    return null;
+  }
+
+  /// 본문 글만 이어 붙인 것 (검색용)
+  String get contentText => [
+    for (final b in blocks)
+      if (b is TextBlock) b.text,
+  ].join('\n\n');
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'title': title,
     'categoryId': categoryId,
     'ingredients': ingredients.map((e) => e.toJson()).toList(),
-    'content': content,
-    'photos': photos,
+    'coverPhoto': coverPhoto,
+    'blocks': blocks.map((b) => b.toJson()).toList(),
     'createdAt': createdAt.millisecondsSinceEpoch,
     'updatedAt': updatedAt.millisecondsSinceEpoch,
   };
 
-  factory Recipe.fromJson(Map<String, dynamic> json) => Recipe(
-    id: json['id'] as int?,
-    title: json['title'] as String? ?? '',
-    categoryId: json['categoryId'] as int?,
-    ingredients: (json['ingredients'] as List? ?? [])
-        .map((e) => Ingredient.fromJson(Map<String, dynamic>.from(e as Map)))
-        .toList(),
-    content: json['content'] as String? ?? '',
-    photos: (json['photos'] as List? ?? []).map((e) => e.toString()).toList(),
-    createdAt: DateTime.fromMillisecondsSinceEpoch(json['createdAt'] as int? ?? 0),
-    updatedAt: DateTime.fromMillisecondsSinceEpoch(json['updatedAt'] as int? ?? 0),
-  );
+  factory Recipe.fromJson(Map<String, dynamic> json) {
+    final (cover, blocks) = _readBody(
+      blocks: json['blocks'] as List?,
+      cover: json['coverPhoto'] as String?,
+      legacyContent: json['content'] as String?,
+      legacyPhotos: json['photos'] as List?,
+    );
+    return Recipe(
+      id: json['id'] as int?,
+      title: json['title'] as String? ?? '',
+      categoryId: json['categoryId'] as int?,
+      ingredients: _readIngredients(json['ingredients'] as List?),
+      coverPhoto: cover,
+      blocks: blocks,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(json['createdAt'] as int? ?? 0),
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(json['updatedAt'] as int? ?? 0),
+    );
+  }
 
   Map<String, Object?> toRow() => {
     'id': id,
     'title': title,
     'category_id': categoryId,
     'ingredients': jsonEncode(ingredients.map((e) => e.toJson()).toList()),
-    'content': content,
+    'cover_photo': coverPhoto,
+    'blocks': jsonEncode(blocks.map((b) => b.toJson()).toList()),
+    // 이전 형식 컬럼도 채워 둔다 (검색·호환용)
+    'content': contentText,
     'photos': jsonEncode(photos),
     'created_at': createdAt.millisecondsSinceEpoch,
     'updated_at': updatedAt.millisecondsSinceEpoch,
   };
 
-  factory Recipe.fromRow(Map<String, Object?> row) => Recipe(
-    id: row['id'] as int,
-    title: row['title'] as String,
-    categoryId: row['category_id'] as int?,
-    ingredients: (jsonDecode(row['ingredients'] as String? ?? '[]') as List)
-        .map((e) => Ingredient.fromJson(Map<String, dynamic>.from(e as Map)))
-        .toList(),
-    content: row['content'] as String? ?? '',
-    photos: (jsonDecode(row['photos'] as String? ?? '[]') as List)
-        .map((e) => e.toString())
-        .toList(),
-    createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at'] as int),
-    updatedAt: DateTime.fromMillisecondsSinceEpoch(row['updated_at'] as int),
-  );
+  factory Recipe.fromRow(Map<String, Object?> row) {
+    final blocksJson = row['blocks'] as String?;
+    final (cover, blocks) = _readBody(
+      blocks: blocksJson == null ? null : jsonDecode(blocksJson) as List,
+      cover: row['cover_photo'] as String?,
+      legacyContent: row['content'] as String?,
+      legacyPhotos: jsonDecode(row['photos'] as String? ?? '[]') as List,
+    );
+    return Recipe(
+      id: row['id'] as int,
+      title: row['title'] as String,
+      categoryId: row['category_id'] as int?,
+      ingredients: _readIngredients(jsonDecode(row['ingredients'] as String? ?? '[]') as List),
+      coverPhoto: cover,
+      blocks: blocks,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at'] as int),
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(row['updated_at'] as int),
+    );
+  }
+
+  static List<Ingredient> _readIngredients(List? list) => [
+    for (final e in list ?? const []) Ingredient.fromJson(Map<String, dynamic>.from(e as Map)),
+  ];
+
+  /// 본문 읽기. [blocks] 가 없으면 이전 형식(내용 한 칸 + 사진 목록)을 변환한다:
+  /// 첫 사진 → 대표 사진, 내용 → 글 단락, 나머지 사진 → 그 아래 이미지들.
+  static (String?, List<RecipeBlock>) _readBody({
+    required List? blocks,
+    required String? cover,
+    required String? legacyContent,
+    required List? legacyPhotos,
+  }) {
+    if (blocks != null) {
+      return (
+        cover,
+        [for (final b in blocks) ?RecipeBlock.fromJson(Map<String, dynamic>.from(b as Map))],
+      );
+    }
+    final photos = [for (final p in legacyPhotos ?? const []) p.toString()];
+    final content = legacyContent?.trim() ?? '';
+    return (
+      photos.isEmpty ? null : photos.first,
+      [if (content.isNotEmpty) TextBlock(content), for (final p in photos.skip(1)) ImageBlock(p)],
+    );
+  }
 }

@@ -26,7 +26,11 @@ void main() {
           Ingredient(name: '묵은지', amount: '300', unit: IngredientUnit.g),
           Ingredient(name: '국간장', amount: '1', unit: IngredientUnit.tbsp),
         ],
-        content: '1. 돼지고기를 볶는다.\n2. 김치를 넣고 끓인다.',
+        blocks: [
+          const TextBlock('1. 돼지고기를 볶는다.'),
+          const ImageBlock('없는사진.jpg'),
+          const TextBlock('2. 김치를 넣고 끓인다.'),
+        ],
       ),
       categoryName: '한식',
     );

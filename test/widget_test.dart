@@ -28,20 +28,57 @@ void main() {
     });
   });
 
-  test('Recipe JSON 왕복', () {
+  test('Recipe JSON / DB 행 왕복', () {
     final r = Recipe(
       id: 3,
       title: '김치찌개',
       categoryId: 1,
       ingredients: [Ingredient(name: '김치', amount: '300', unit: IngredientUnit.g)],
-      content: '끓인다',
-      photos: ['a.jpg'],
+      coverPhoto: 'cover.jpg',
+      blocks: [const TextBlock('끓인다'), const ImageBlock('step.jpg')],
     );
-    final back = Recipe.fromJson(r.toJson());
-    expect(back.title, '김치찌개');
-    expect(back.ingredients.single.amountLabel, '300g');
-    expect(back.photos, ['a.jpg']);
-    final row = Recipe.fromRow(r.toRow());
-    expect(row.ingredients.single.unit, IngredientUnit.g);
+    for (final back in [Recipe.fromJson(r.toJson()), Recipe.fromRow(r.toRow())]) {
+      expect(back.title, '김치찌개');
+      expect(back.ingredients.single.amountLabel, '300g');
+      expect(back.coverPhoto, 'cover.jpg');
+      expect(back.blocks.map((b) => b.toJson()), r.blocks.map((b) => b.toJson()));
+      expect(back.photos, ['cover.jpg', 'step.jpg']);
+      expect(back.contentText, '끓인다');
+    }
+  });
+
+  test('이전 형식(내용 한 칸 + 사진 목록)을 대표 사진 + 단락으로 바꾼다', () {
+    final r = Recipe.fromJson({
+      'title': '옛 레시피',
+      'content': '  끓인다\n',
+      'photos': ['a.jpg', 'b.jpg', 'c.jpg'],
+    });
+    expect(r.coverPhoto, 'a.jpg');
+    expect(r.blocks.map((b) => b.toJson()), [
+      {'type': 'text', 'text': '끓인다'},
+      {'type': 'image', 'photo': 'b.jpg'},
+      {'type': 'image', 'photo': 'c.jpg'},
+    ]);
+
+    final empty = Recipe.fromJson({'title': '빈 레시피'});
+    expect(empty.coverPhoto, isNull);
+    expect(empty.blocks, isEmpty);
+  });
+
+  test('대표 사진이 없으면 본문 첫 이미지를 목록 사진으로 쓴다', () {
+    final r = Recipe(title: 'x', blocks: [const TextBlock('a'), const ImageBlock('p.jpg')]);
+    expect(r.thumbnail, 'p.jpg');
+    expect(Recipe(title: 'y', coverPhoto: 'c.jpg').thumbnail, 'c.jpg');
+  });
+
+  test('알 수 없는 단락 형식은 건너뛴다', () {
+    final r = Recipe.fromJson({
+      'title': 'x',
+      'blocks': [
+        {'type': 'video', 'url': 'v.mp4'},
+        {'type': 'text', 'text': 'ok'},
+      ],
+    });
+    expect(r.blocks.single, isA<TextBlock>());
   });
 }

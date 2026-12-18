@@ -26,11 +26,13 @@ class PdfService {
   static Future<Uint8List> build(Recipe recipe, {String? categoryName}) async {
     final theme = await _loadTheme();
     final accent = PdfColor.fromHex('#E8642C');
-    final images = <pw.MemoryImage>[];
+    // 대표 사진과 본문 이미지를 미리 읽어 둔다 (없는 사진은 건너뜀)
+    final images = <String, pw.MemoryImage>{};
     for (final name in recipe.photos) {
       final bytes = await ImageStorage.read(name);
-      if (bytes != null && bytes.isNotEmpty) images.add(pw.MemoryImage(bytes));
+      if (bytes != null && bytes.isNotEmpty) images[name] = pw.MemoryImage(bytes);
     }
+    final cover = images[recipe.coverPhoto];
 
     final doc = pw.Document(title: recipe.title, author: '나만의 레시피', theme: theme);
     doc.addPage(
@@ -55,13 +57,13 @@ class PdfService {
             style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey600),
           ),
           pw.Divider(color: accent, thickness: 1.5),
-          if (images.isNotEmpty) ...[
+          if (cover != null) ...[
             pw.SizedBox(height: 8),
             pw.Center(
               child: pw.ClipRRect(
                 horizontalRadius: 6,
                 verticalRadius: 6,
-                child: pw.Image(images.first, height: 240, fit: pw.BoxFit.contain),
+                child: pw.Image(cover, height: 240, fit: pw.BoxFit.contain),
               ),
             ),
             pw.SizedBox(height: 12),
@@ -91,26 +93,24 @@ class PdfService {
             ),
             pw.SizedBox(height: 14),
           ],
-          if (recipe.content.trim().isNotEmpty) ...[
-            _sectionTitle('만드는 법', accent),
-            for (final para in recipe.content.trim().split('\n'))
-              pw.Padding(
-                padding: const pw.EdgeInsets.only(bottom: 4),
-                child: pw.Text(para, style: const pw.TextStyle(fontSize: 11, lineSpacing: 3)),
-              ),
-          ],
-          if (images.length > 1) ...[
-            pw.SizedBox(height: 14),
-            _sectionTitle('사진', accent),
-            pw.Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final img in images.skip(1))
-                  pw.Image(img, width: 160, height: 160, fit: pw.BoxFit.cover),
+          if (recipe.blocks.isNotEmpty) _sectionTitle('만드는 법', accent),
+          for (final block in recipe.blocks)
+            ...switch (block) {
+              // 줄 단위로 나눠야 긴 단락도 페이지를 넘겨 이어진다.
+              TextBlock(:final text) => [
+                for (final line in text.split('\n'))
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.only(bottom: 4),
+                    child: pw.Text(line, style: const pw.TextStyle(fontSize: 11, lineSpacing: 3)),
+                  ),
+                pw.SizedBox(height: 8),
               ],
-            ),
-          ],
+              ImageBlock(:final photo) when images[photo] != null => [
+                pw.Center(child: pw.Image(images[photo]!, height: 220, fit: pw.BoxFit.contain)),
+                pw.SizedBox(height: 12),
+              ],
+              ImageBlock() => const <pw.Widget>[],
+            },
         ],
       ),
     );

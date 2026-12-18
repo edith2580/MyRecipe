@@ -49,7 +49,7 @@ class RecipeCard extends StatelessWidget {
         onTap: onTap,
         child: Row(
           children: [
-            SizedBox(width: 96, height: 96, child: RecipePhoto(recipe.coverPhoto, cacheWidth: 300)),
+            SizedBox(width: 96, height: 96, child: RecipePhoto(recipe.thumbnail, cacheWidth: 300)),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),

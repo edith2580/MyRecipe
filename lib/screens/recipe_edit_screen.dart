@@ -11,7 +11,7 @@ import '../widgets/recipe_card.dart';
 import 'category_manage_screen.dart';
 
 /// 레시피 추가/수정 화면.
-/// 사진 → 제목 → 카테고리 → 재료 → 내용 순으로 위에서 아래로 빠르게 입력할 수 있게 구성했다.
+/// 대표 사진 → 제목 → 카테고리 → 재료 → 내용(글·이미지 단락) 순으로 위에서 아래로 입력한다.
 class RecipeEditScreen extends StatefulWidget {
   const RecipeEditScreen({super.key, this.recipeId, this.initialCategoryId});
 
@@ -25,15 +25,16 @@ class RecipeEditScreen extends StatefulWidget {
 
 class _RecipeEditScreenState extends State<RecipeEditScreen> {
   final _titleCtrl = TextEditingController();
-  final _contentCtrl = TextEditingController();
   final _rows = <_IngredientRow>[];
-  final _photos = <String>[];
 
-  /// 이번 편집에서 새로 추가한 사진 (취소 시 삭제)
-  final _addedPhotos = <String>{};
+  /// 내용: 글 단락과 이미지를 순서대로
+  final _blocks = <_BlockEntry>[];
 
-  /// 기존 사진 중 지운 것 (저장 시 실제 파일 삭제)
-  final _removedPhotos = <String>{};
+  /// 대표 사진
+  String? _cover;
+
+  /// 이번 편집에서 보관소에 새로 넣은 사진 (저장하지 않고 나가면 지운다)
+  final _importedPhotos = <String>{};
 
   Recipe? _original;
   int? _categoryId;
@@ -51,9 +52,9 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
     _original = r;
     if (r != null) {
       _titleCtrl.text = r.title;
-      _contentCtrl.text = r.content;
       _categoryId = store.categoryById(r.categoryId)?.id;
-      _photos.addAll(r.photos);
+      _cover = r.coverPhoto;
+      _blocks.addAll(r.blocks.map(_BlockEntry.from));
       for (final i in r.ingredients) {
         _rows.add(_IngredientRow.from(i));
       }
@@ -62,16 +63,18 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
       _categoryId = widget.initialCategoryId;
     }
     _rows.add(_IngredientRow(unit: _lastUnit));
+    if (_blocks.isEmpty) _blocks.add(_BlockEntry.text());
     _titleCtrl.addListener(_markDirty);
-    _contentCtrl.addListener(_markDirty);
   }
 
   @override
   void dispose() {
     _titleCtrl.dispose();
-    _contentCtrl.dispose();
     for (final r in _rows) {
       r.dispose();
+    }
+    for (final b in _blocks) {
+      b.dispose();
     }
     super.dispose();
   }
@@ -82,56 +85,76 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
 
   // ---------- 사진 ----------
 
-  Future<void> _addPhoto() async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('사진 촬영'),
-              onTap: () => Navigator.pop(ctx, ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('갤러리에서 선택'),
-              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (source == null) return;
+  /// 화면에서 뺀 입력칸은 다음 프레임(위젯이 사라진 뒤)에 정리한다.
+  void _disposeLater(VoidCallback dispose) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => dispose());
 
+  Future<ImageSource?> _askSource() => showModalBottomSheet<ImageSource>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.photo_camera_outlined),
+            title: const Text('사진 촬영'),
+            onTap: () => Navigator.pop(ctx, ImageSource.camera),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('갤러리에서 선택'),
+            onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  /// 촬영하거나 갤러리에서 고른 사진을 보관소에 넣고 이름을 돌려준다.
+  Future<List<String>> _importPhotos({required bool multiple}) async {
+    FocusScope.of(context).unfocus();
+    final source = await _askSource();
+    if (source == null) return const [];
     final picker = ImagePicker();
     try {
       final List<XFile> picked;
-      if (source == ImageSource.camera) {
+      if (multiple && source == ImageSource.gallery) {
+        picked = await picker.pickMultiImage(maxWidth: 1600, maxHeight: 1600, imageQuality: 85);
+      } else {
         final x = await picker.pickImage(
-          source: ImageSource.camera,
+          source: source,
           maxWidth: 1600,
           maxHeight: 1600,
           imageQuality: 85,
         );
         picked = [?x];
-      } else {
-        picked = await picker.pickMultiImage(maxWidth: 1600, maxHeight: 1600, imageQuality: 85);
       }
+      final names = <String>[];
       for (final x in picked) {
         final name = await ImageStorage.import(x);
-        _photos.add(name);
-        _addedPhotos.add(name);
+        _importedPhotos.add(name);
+        names.add(name);
       }
-      if (picked.isNotEmpty) setState(() => _dirty = true);
+      return names;
     } on PlatformException catch (e) {
       _showMessage('사진을 가져오지 못했어요. 권한을 확인해 주세요. (${e.code})');
+      return const [];
     }
   }
 
-  Future<void> _photoOptions(int index) async {
+  // ---------- 대표 사진 ----------
+
+  Future<void> _pickCover() async {
+    final names = await _importPhotos(multiple: false);
+    if (names.isEmpty || !mounted) return;
+    setState(() {
+      _dirty = true;
+      _cover = names.first;
+    });
+  }
+
+  Future<void> _coverOptions() async {
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -139,32 +162,77 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (index != 0)
-              ListTile(
-                leading: const Icon(Icons.star_outline),
-                title: const Text('대표 사진으로 지정'),
-                onTap: () => Navigator.pop(ctx, 'cover'),
-              ),
+            ListTile(
+              leading: const Icon(Icons.swap_horiz),
+              title: const Text('대표 사진 변경'),
+              onTap: () => Navigator.pop(ctx, 'change'),
+            ),
             ListTile(
               leading: const Icon(Icons.delete_outline),
-              title: const Text('사진 삭제'),
+              title: const Text('대표 사진 삭제'),
               onTap: () => Navigator.pop(ctx, 'delete'),
             ),
           ],
         ),
       ),
     );
-    if (action == null) return;
+    if (action == 'change') {
+      await _pickCover();
+    } else if (action == 'delete') {
+      setState(() {
+        _dirty = true;
+        _cover = null;
+      });
+    }
+  }
+
+  // ---------- 내용 (글·이미지 단락) ----------
+
+  /// 이미지를 내용 맨 아래에 붙인다. 맨 끝이 빈 글 칸이면 그 자리를 이미지로 바꾼다.
+  Future<void> _addImageBlocks() async {
+    final names = await _importPhotos(multiple: true);
+    if (names.isEmpty || !mounted) return;
     setState(() {
       _dirty = true;
-      final name = _photos.removeAt(index);
-      if (action == 'cover') {
-        _photos.insert(0, name);
-      } else if (_addedPhotos.remove(name)) {
-        ImageStorage.delete(name);
-      } else {
-        _removedPhotos.add(name);
-      }
+      final last = _blocks.lastOrNull;
+      if (last != null && last.isBlankText) _disposeLater(_blocks.removeLast().dispose);
+      _blocks.addAll(names.map(_BlockEntry.image));
+    });
+  }
+
+  /// 내용 맨 아래에 새 글 칸을 만든다. 맨 끝이 이미 빈 글 칸이면 그 칸으로 이동한다.
+  void _addTextBlock() {
+    var target = _blocks.lastOrNull;
+    if (target == null || !target.isBlankText) {
+      target = _BlockEntry.text();
+      setState(() => _blocks.add(target!));
+    }
+    final focus = target.focus!;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) focus.requestFocus();
+    });
+  }
+
+  Future<void> _removeBlock(int index) async {
+    final b = _blocks[index];
+    if (!b.isImage && !b.isBlankText) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('단락 삭제'),
+          content: const Text('이 단락에 입력한 내용을 지울까요?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('취소')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('삭제')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    setState(() {
+      _dirty = true;
+      _disposeLater(_blocks.removeAt(index).dispose);
+      if (_blocks.isEmpty) _blocks.add(_BlockEntry.text());
     });
   }
 
@@ -181,7 +249,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
   void _removeRow(int index) {
     setState(() {
       _dirty = true;
-      _rows.removeAt(index).dispose();
+      _disposeLater(_rows.removeAt(index).dispose);
       if (_rows.isEmpty) _rows.add(_IngredientRow(unit: _lastUnit));
     });
   }
@@ -271,19 +339,28 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
         if (r.name.text.trim().isNotEmpty || r.amount.text.trim().isNotEmpty)
           Ingredient(name: r.name.text.trim(), amount: r.amount.text.trim(), unit: r.unit),
     ];
+    final blocks = <RecipeBlock>[
+      for (final b in _blocks)
+        if (b.isImage)
+          ImageBlock(b.photo!)
+        else if (b.text!.text.trim().isNotEmpty)
+          TextBlock(b.text!.text.trim()),
+    ];
     final recipe = Recipe(
       id: _original?.id,
       title: title,
       categoryId: _categoryId,
       ingredients: ingredients,
-      content: _contentCtrl.text.trimRight(),
-      photos: [..._photos],
+      coverPhoto: _cover,
+      blocks: blocks,
       createdAt: _original?.createdAt,
     );
+    // 저장 후 더 이상 쓰지 않는 사진(지웠거나 바꾼 사진)은 보관소에서 지운다.
+    final unused = {...?_original?.photos, ..._importedPhotos}.difference(recipe.photos.toSet());
     try {
       await store.saveRecipe(recipe);
-      await ImageStorage.deleteAll(_removedPhotos);
-      _addedPhotos.clear();
+      await ImageStorage.deleteAll(unused);
+      _importedPhotos.clear();
       _closeWith(recipe);
     } catch (e) {
       setState(() => _saving = false);
@@ -304,8 +381,8 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
       ),
     );
     if (discard == true && mounted) {
-      await ImageStorage.deleteAll(_addedPhotos);
-      _addedPhotos.clear();
+      await ImageStorage.deleteAll(_importedPhotos);
+      _importedPhotos.clear();
       _closeWith(null);
     }
   }
@@ -360,7 +437,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 48),
             children: [
-              _photoStrip(theme),
+              _coverPicker(theme),
               const SizedBox(height: 20),
               TextField(
                 controller: _titleCtrl,
@@ -406,16 +483,35 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              _sectionLabel(theme, '내용'),
-              TextField(
-                controller: _contentCtrl,
-                keyboardType: TextInputType.multiline,
-                minLines: 8,
-                maxLines: null,
-                decoration: const InputDecoration(
-                  hintText: '1. 돼지고기를 먼저 볶아요.\n2. 김치를 넣고 함께 볶아요.\n3. 물을 붓고 20분 끓여요.',
-                  alignLabelWithHint: true,
+              _sectionLabel(
+                theme,
+                '내용',
+                trailing: Text(
+                  '글과 이미지를 단락으로 나눠 넣을 수 있어요',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
+              ),
+              for (var i = 0; i < _blocks.length; i++) _blockWidget(theme, i),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _addImageBlocks,
+                      icon: const Icon(Icons.add_photo_alternate_outlined),
+                      label: const Text('이미지 추가'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _addTextBlock,
+                      icon: const Icon(Icons.notes),
+                      label: const Text('내용 추가'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -435,67 +531,117 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
     ),
   );
 
-  Widget _photoStrip(ThemeData theme) {
-    return SizedBox(
-      height: 104,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          InkWell(
-            onTap: _addPhoto,
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              width: 104,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: theme.colorScheme.outlineVariant),
+  Widget _coverPicker(ThemeData theme) {
+    final radius = BorderRadius.circular(16);
+    if (_cover == null) {
+      return InkWell(
+        onTap: _pickCover,
+        borderRadius: radius,
+        child: Container(
+          height: 160,
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.add_a_photo_outlined, size: 32, color: theme.colorScheme.primary),
+              const SizedBox(height: 8),
+              Text('대표 사진 추가', style: theme.textTheme.titleSmall),
+              const SizedBox(height: 2),
+              Text(
+                '목록과 PDF 맨 위에 보여요',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.add_a_photo_outlined, color: theme.colorScheme.primary),
-                  const SizedBox(height: 6),
-                  Text('사진 추가', style: theme.textTheme.labelMedium),
-                ],
+            ],
+          ),
+        ),
+      );
+    }
+    return GestureDetector(
+      onTap: _coverOptions,
+      child: ClipRRect(
+        borderRadius: radius,
+        child: SizedBox(
+          height: 200,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              RecipePhoto(_cover),
+              Positioned(left: 10, top: 10, child: _badge(theme, '대표 사진')),
+              Positioned(right: 10, bottom: 10, child: _badge(theme, '탭해서 변경')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _badge(ThemeData theme, String text) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
+    child: Text(text, style: theme.textTheme.labelSmall?.copyWith(color: Colors.white)),
+  );
+
+  Widget _blockWidget(ThemeData theme, int index) {
+    final b = _blocks[index];
+    if (b.isImage) {
+      return Padding(
+        key: b.key,
+        padding: const EdgeInsets.only(bottom: 12),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox(
+            height: 200,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                RecipePhoto(b.photo),
+                Positioned(
+                  right: 4,
+                  top: 4,
+                  child: IconButton.filled(
+                    tooltip: '이미지 삭제',
+                    style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                    icon: const Icon(Icons.close, color: Colors.white, size: 20),
+                    onPressed: () => _removeBlock(index),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    final isFirstText = !_blocks.take(index).any((e) => !e.isImage);
+    return Padding(
+      key: b.key,
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: TextField(
+              controller: b.text,
+              focusNode: b.focus,
+              keyboardType: TextInputType.multiline,
+              minLines: _blocks.length == 1 ? 6 : 3,
+              maxLines: null,
+              onChanged: (_) => _markDirty(),
+              decoration: InputDecoration(
+                hintText: isFirstText ? '1. 돼지고기를 먼저 볶아요.\n2. 김치를 넣고 함께 볶아요.' : '이어서 내용을 입력하세요',
               ),
             ),
           ),
-          for (var i = 0; i < _photos.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: GestureDetector(
-                onTap: () => _photoOptions(i),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: SizedBox(
-                    width: 104,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        RecipePhoto(_photos[i], cacheWidth: 300),
-                        if (i == 0)
-                          Positioned(
-                            left: 6,
-                            top: 6,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.primary,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                '대표',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: theme.colorScheme.onPrimary,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+          if (_blocks.length > 1)
+            IconButton(
+              tooltip: '단락 삭제',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.close, size: 20),
+              onPressed: () => _removeBlock(index),
             ),
         ],
       ),
@@ -589,6 +735,34 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
         ],
       ),
     );
+  }
+}
+
+/// 편집 중인 내용 단락: 글(입력칸) 또는 이미지
+class _BlockEntry {
+  _BlockEntry.text([String text = ''])
+    : photo = null,
+      text = TextEditingController(text: text),
+      focus = FocusNode();
+
+  _BlockEntry.image(String this.photo) : text = null, focus = null;
+
+  factory _BlockEntry.from(RecipeBlock b) => switch (b) {
+    TextBlock(:final text) => _BlockEntry.text(text),
+    ImageBlock(:final photo) => _BlockEntry.image(photo),
+  };
+
+  final key = UniqueKey();
+  final String? photo;
+  final TextEditingController? text;
+  final FocusNode? focus;
+
+  bool get isImage => photo != null;
+  bool get isBlankText => text != null && text!.text.trim().isEmpty;
+
+  void dispose() {
+    text?.dispose();
+    focus?.dispose();
   }
 }
 

@@ -37,6 +37,8 @@ dart run tool/serve_web.dart   # http://localhost:8080
   브라우저를 정상 종료하지 않고 디버깅을 중지하면 저장한 레시피가 사라질 수 있습니다. 데이터를 남기며 테스트하려면
   `flutter run -d web-server --web-port 8080`으로 실행하고 평소 쓰는 브라우저에서 `http://localhost:8080`을 여세요.
 - PDF 저장·공유와 파일 백업은 브라우저 다운로드로 동작합니다.
+- 화면의 한글은 `web/fonts/`의 Noto Sans KR(한글·영문·기호만 남긴 woff2, 약 0.7MB×2)을 첫 화면 전에 불러와 그립니다.
+  폰트 원본을 바꾸면 `python tool/make_web_fonts.py`(fonttools, brotli 필요)로 다시 만드세요.
 - 브라우저에서 WebDAV를 쓰려면 서버가 CORS를 허용해야 합니다. 허용되지 않으면 파일 백업·복원을 이용하세요.
 
 ## 릴리즈 빌드
@@ -97,4 +99,5 @@ lib/
 tool/serve_web.dart             build/web 로컬 서버
 tool/create_keystore.ps1        Android 릴리즈 서명 키 만들기
 tool/make_app_icon.py           앱 아이콘 원본 그리기
+tool/make_web_fonts.py          웹 화면용 한글 폰트 만들기
 ```

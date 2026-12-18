@@ -31,8 +31,41 @@
 
   <title>나만의 레시피</title>
   <link rel="manifest" href="manifest.json">
+
+  <!-- 한글 폰트를 앱 코드와 동시에 미리 받는다 (lib/platform/web_fonts_web.dart 의 fetch 와 같은 요청) -->
+  <link rel="preload" href="fonts/NotoSansKR-Regular.woff2" as="fetch" crossorigin="anonymous">
+  <link rel="preload" href="fonts/NotoSansKR-Bold.woff2" as="fetch" crossorigin="anonymous">
+
+  <style>
+    body { margin: 0; background: #FFF8F5; }
+    @media (prefers-color-scheme: dark) { body { background: #1A1110; } }
+    #loading {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 16px;
+      font-family: system-ui, sans-serif; color: #8A5A44; font-size: 14px;
+    }
+    #loading img { width: 72px; height: 72px; border-radius: 18px; }
+    #loading .bar { width: 120px; height: 3px; border-radius: 2px; background: #F3D9CC; overflow: hidden; }
+    #loading .bar::after {
+      content: ''; display: block; width: 40%; height: 100%; background: #E8642C;
+      animation: slide 1s ease-in-out infinite alternate;
+    }
+    @keyframes slide { from { transform: translateX(-10%); } to { transform: translateX(160%); } }
+  </style>
 </head>
 <body>
+  <!-- 앱 첫 화면이 그려지면 사라지는 로딩 화면 -->
+  <div id="loading">
+    <img src="icons/Icon-192.png" alt="">
+    <div class="bar"></div>
+    <div>나만의 레시피 불러오는 중…</div>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var el = document.getElementById('loading');
+      if (el) el.remove();
+    });
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

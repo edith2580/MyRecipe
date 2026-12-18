@@ -16,6 +16,7 @@ const _types = {
   '.ico': 'image/x-icon',
   '.pdf': 'application/pdf',
   '.ttf': 'font/ttf',
+  '.woff2': 'font/woff2',
   '.otf': 'font/otf',
   '.bin': 'application/octet-stream',
   '.frag': 'application/octet-stream',

@@ -326,6 +326,14 @@ void main() {
         ]);
         expect(await ImageStorage.read(photo), [1, 2, 3, 4]);
         expect(await ImageStorage.read('step1.jpg'), [5, 6]);
+
+        // zip 에서 꺼낸 사진은 zip 전체 버퍼의 일부(view)일 수 있다. 그대로 두면
+        // ImageDecoder 가 없는 브라우저(iPhone 의 Safari/Chrome)에서 버퍼 전체를 사진으로 읽어 깨진다.
+        for (final name in [photo, 'step1.jpg']) {
+          final bytes = (await ImageStorage.read(name))!;
+          expect(bytes.offsetInBytes, 0, reason: '$name 은 독립된 복사본');
+          expect(bytes.buffer.lengthInBytes, bytes.length, reason: '$name 은 독립된 복사본');
+        }
       });
 
       test('이전 형식(v1) 백업을 대표 사진 + 단락으로 바꿔 복원한다', () async {

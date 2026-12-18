@@ -39,12 +39,12 @@ class ImageStorage {
     var ext = p.extension(picked.name).toLowerCase();
     if (ext.isEmpty || ext.length > 5) ext = '.jpg';
     final name = '${_uuid.v4()}$ext';
-    await _backend.write(name, await picked.readAsBytes());
+    await _backend.write(name, _standalone(await picked.readAsBytes()));
     return name;
   }
 
   static Future<void> writeBytes(String name, Uint8List bytes) =>
-      _backend.write(_safeName(name), bytes);
+      _backend.write(_safeName(name), _standalone(bytes));
 
   static Future<void> delete(String name) => _backend.delete(name);
 
@@ -60,6 +60,14 @@ class ImageStorage {
       if (!referenced.contains(name)) await _backend.delete(name);
     }
   }
+
+  /// 더 큰 버퍼의 일부를 가리키는 바이트(예: zip 에서 꺼낸 사진)는 독립된 복사본으로 만든다.
+  /// 웹은 보관한 바이트를 그대로 화면에 넘기는데, ImageDecoder 가 없는 브라우저
+  /// (iPhone 의 Safari·Chrome 등)에서 Flutter 가 버퍼 전체를 사진으로 읽어 깨진 이미지가 된다.
+  static Uint8List _standalone(Uint8List bytes) =>
+      bytes.offsetInBytes == 0 && bytes.buffer.lengthInBytes == bytes.length
+      ? bytes
+      : Uint8List.fromList(bytes);
 
   /// 백업 파일 안의 이름이 폴더 밖을 가리키지 못하도록 파일 이름만 남긴다.
   static String _safeName(String name) => p.basename(name);

@@ -1,13 +1,9 @@
-import 'dart:io';
-
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../models/recipe.dart';
@@ -19,25 +15,12 @@ class PdfService {
 
   static pw.ThemeData? _theme;
 
-  /// 한글 표시를 위해 한글 폰트가 필요하다.
-  /// assets/fonts/NotoSansKR-Regular.ttf(·Bold.ttf)가 있으면 그것을 쓰고(오프라인 가능),
-  /// 없으면 Google Fonts 에서 한 번 내려받아 캐시해 쓴다.
+  /// 한글 표시를 위해 앱에 포함된 Noto Sans KR 을 쓴다 (오프라인 동작).
   static Future<pw.ThemeData> _loadTheme() async {
-    if (_theme != null) return _theme!;
-    pw.Font base;
-    pw.Font bold;
-    try {
-      base = pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSansKR-Regular.ttf'));
-      try {
-        bold = pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSansKR-Bold.ttf'));
-      } catch (_) {
-        bold = base;
-      }
-    } catch (_) {
-      base = await PdfGoogleFonts.notoSansKRRegular();
-      bold = await PdfGoogleFonts.notoSansKRBold();
-    }
-    return _theme = pw.ThemeData.withFont(base: base, bold: bold);
+    return _theme ??= pw.ThemeData.withFont(
+      base: pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSansKR-Regular.ttf')),
+      bold: pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSansKR-Bold.ttf')),
+    );
   }
 
   static Future<Uint8List> build(Recipe recipe, {String? categoryName}) async {
@@ -45,8 +28,8 @@ class PdfService {
     final accent = PdfColor.fromHex('#E8642C');
     final images = <pw.MemoryImage>[];
     for (final name in recipe.photos) {
-      final f = ImageStorage.fileFor(name);
-      if (await f.exists()) images.add(pw.MemoryImage(await f.readAsBytes()));
+      final bytes = await ImageStorage.read(name);
+      if (bytes != null && bytes.isNotEmpty) images.add(pw.MemoryImage(bytes));
     }
 
     final doc = pw.Document(title: recipe.title, author: '나만의 레시피', theme: theme);
@@ -156,18 +139,18 @@ class PdfService {
       mimeType: 'application/pdf',
       dialogTitle: 'PDF 저장',
     );
-    return uri != null;
+    // 웹은 다운로드로 저장되며 위치를 돌려주지 않는다.
+    return uri != null || kIsWeb;
   }
 
   /// 공유 시트(카카오톡, 메일, 드라이브 등)로 PDF 를 보낸다.
   static Future<void> share(Recipe recipe, {String? categoryName, Rect? origin}) async {
     final bytes = await build(recipe, categoryName: categoryName);
-    final dir = await getTemporaryDirectory();
-    final file = File(p.join(dir.path, fileNameFor(recipe)));
-    await file.writeAsBytes(bytes, flush: true);
+    // 모바일은 임시 파일을 거쳐 공유 시트로, 웹은 Web Share API(미지원이면 다운로드)로 보낸다.
     await SharePlus.instance.share(
       ShareParams(
-        files: [XFile(file.path, mimeType: 'application/pdf')],
+        files: [XFile.fromData(bytes, mimeType: 'application/pdf')],
+        fileNameOverrides: [fileNameFor(recipe)],
         subject: recipe.title,
         sharePositionOrigin: origin,
       ),

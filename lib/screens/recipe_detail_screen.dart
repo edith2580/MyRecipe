@@ -34,9 +34,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
         if (saved) messenger.showSnackBar(const SnackBar(content: Text('PDF를 저장했어요.')));
       }
     } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text('PDF를 만들지 못했어요. 처음 한 번은 한글 폰트를 받기 위해 인터넷 연결이 필요해요.\n($e)')),
-      );
+      messenger.showSnackBar(SnackBar(content: Text('PDF를 만들지 못했어요.\n($e)')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -246,7 +244,7 @@ class _PhotoViewer extends StatelessWidget {
         itemCount: photos.length,
         itemBuilder: (_, i) => InteractiveViewer(
           maxScale: 5,
-          child: Center(child: Image.file(ImageStorage.fileFor(photos[i]))),
+          child: Center(child: Image(image: ImageStorage.provider(photos[i]))),
         ),
       ),
     );

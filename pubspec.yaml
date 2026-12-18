@@ -42,7 +42,6 @@ dependencies:
   provider: ^6.1.6
   image_picker: ^1.2.4
   pdf: ^3.12.0
-  printing: ^5.14.3
   share_plus: ^13.3.1
   file_picker: ^13.6.3
   webdav_client: ^1.2.2
@@ -53,6 +52,8 @@ dependencies:
   intl: ^0.20.2
   # image 4.11.0 은 archive 4.1+ 의 API를 쓰지만 pdf 3.12 가 archive <4.1 로 묶어 빌드가 깨짐
   image: ">=4.5.4 <4.11.0"
+  sembast: ^3.8.7
+  sembast_web: ^2.4.4+1
 
 dev_dependencies:
   flutter_test:

@@ -24,10 +24,9 @@ class RecipePhoto extends StatelessWidget {
       ),
     );
     if (name == null) return placeholder;
-    return Image.file(
-      ImageStorage.fileFor(name!),
+    return Image(
+      image: ResizeImage.resizeIfNeeded(cacheWidth, null, ImageStorage.provider(name!)),
       fit: fit,
-      cacheWidth: cacheWidth,
       errorBuilder: (_, _, _) => placeholder,
     );
   }

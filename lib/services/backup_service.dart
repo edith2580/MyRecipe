@@ -1,7 +1,8 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -149,6 +150,33 @@ class BackupService {
     await restoreFromZip(Uint8List.fromList(bytes), store);
   }
 
+  // ---------- 파일로 백업 / 복원 (WebDAV 없이) ----------
+
+  /// 백업 zip 을 기기(웹은 다운로드 폴더)에 저장한다. 취소하면 null.
+  static Future<String?> exportToFile(RecipeStore store) async {
+    final name = '$_filePrefix${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.zip';
+    final uri = await FilePicker.saveFile(
+      fileName: name,
+      bytes: await buildZip(store),
+      mimeType: 'application/zip',
+      dialogTitle: '백업 파일 저장',
+    );
+    // 웹은 다운로드로 저장되며 위치를 돌려주지 않는다.
+    return uri == null && !kIsWeb ? null : name;
+  }
+
+  /// 백업 zip 파일을 골라 복원한다. 파일을 고르지 않으면 false.
+  static Future<bool> importFromFile(RecipeStore store) async {
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['zip'],
+      dialogTitle: '백업 파일 선택',
+    );
+    if (files.isEmpty) return false;
+    await restoreFromZip(await files.first.readAsBytes(), store);
+    return true;
+  }
+
   /// data.json + images/ 를 담은 백업 zip
   static Future<Uint8List> buildZip(RecipeStore store) async {
     final archive = Archive();
@@ -159,10 +187,9 @@ class BackupService {
       ),
     );
     for (final name in store.referencedPhotos) {
-      final f = ImageStorage.fileFor(name);
-      if (await f.exists()) {
+      final data = await ImageStorage.read(name);
+      if (data != null) {
         // 사진은 이미 압축된 형식이라 다시 압축하지 않는다.
-        final data = await f.readAsBytes();
         archive.addFile(ArchiveFile.noCompress('images/$name', data.length, data));
       }
     }

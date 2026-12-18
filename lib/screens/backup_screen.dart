@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -64,9 +65,10 @@ class _BackupScreenState extends State<BackupScreen> {
     String label,
     Future<T> Function(WebDavConfig c) task, {
     bool silent = false,
+    bool needsServer = true,
   }) async {
     final c = _config;
-    if (!c.isComplete) {
+    if (needsServer && !c.isComplete) {
       _show('WebDAV 주소를 입력해 주세요.');
       return null;
     }
@@ -76,7 +78,7 @@ class _BackupScreenState extends State<BackupScreen> {
       _progress = null;
     });
     try {
-      await BackupService.saveConfig(c);
+      if (needsServer) await BackupService.saveConfig(c);
       return await task(c);
     } catch (e) {
       if (!silent) _show('$label 실패: ${_describe(e)}');
@@ -95,8 +97,10 @@ class _BackupScreenState extends State<BackupScreen> {
     final s = e.toString();
     if (s.contains('401')) return '아이디 또는 비밀번호가 올바르지 않아요.';
     if (s.contains('404')) return '주소 또는 폴더를 찾을 수 없어요.';
-    if (s.contains('SocketException') || s.contains('connection')) {
-      return '서버에 연결할 수 없어요. 주소와 네트워크를 확인해 주세요.';
+    if (s.contains('SocketException') || s.contains('connection') || s.contains('XMLHttpRequest')) {
+      return kIsWeb
+          ? '서버에 연결할 수 없어요. 브라우저에서는 서버가 CORS를 허용해야 해요.'
+          : '서버에 연결할 수 없어요. 주소와 네트워크를 확인해 주세요.';
     }
     if (e is FormatException) return e.message;
     return s;
@@ -183,6 +187,34 @@ class _BackupScreenState extends State<BackupScreen> {
     if (done == true) _refreshList();
   }
 
+  Future<void> _exportFile() async {
+    final store = context.read<RecipeStore>();
+    final name = await _run('파일로 백업', (_) => BackupService.exportToFile(store), needsServer: false);
+    if (name != null) _show('백업 파일을 저장했어요: $name');
+  }
+
+  Future<void> _importFile() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('백업 파일로 복원할까요?'),
+        content: const Text('지금 기기에 있는 모든 레시피·카테고리·사진이 선택한 백업 파일 내용으로 바뀌어요.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('취소')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('파일 선택')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final store = context.read<RecipeStore>();
+    final done = await _run(
+      '파일에서 복원',
+      (_) => BackupService.importFromFile(store),
+      needsServer: false,
+    );
+    if (done == true) _show('복원했어요. 레시피 ${store.recipes.length}개');
+  }
+
   String _dateLabel(BackupEntry e) {
     final m = RegExp(r'(\d{8})_(\d{6})').firstMatch(e.name);
     final date = m == null
@@ -228,6 +260,19 @@ class _BackupScreenState extends State<BackupScreen> {
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
+                if (kIsWeb) ...[
+                  const SizedBox(height: 12),
+                  Card.filled(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        '웹 버전에서는 브라우저 보안 정책(CORS) 때문에 서버가 이 사이트의 접근을 '
+                        '허용해야 WebDAV를 쓸 수 있어요. 허용되지 않으면 아래 [파일로 백업 / 복원]을 이용하세요.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 TextField(
                   controller: _url,
@@ -348,6 +393,39 @@ class _BackupScreenState extends State<BackupScreen> {
                         ),
                       ),
                     ),
+                const SizedBox(height: 32),
+                Text(
+                  '파일로 백업 / 복원',
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '서버 없이 백업 zip 파일을 직접 저장하거나, 저장해 둔 파일에서 복원해요. '
+                  'WebDAV 백업과 같은 형식이라 서로 호환돼요.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: busy ? null : _exportFile,
+                        icon: const Icon(Icons.save_alt),
+                        label: const Text('파일로 저장'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: busy ? null : _importFile,
+                        icon: const Icon(Icons.file_open_outlined),
+                        label: const Text('파일에서 복원'),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
     );

@@ -501,7 +501,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
           ),
           const SizedBox(width: 6),
           SizedBox(
-            width: 58,
+            width: 64,
             child: TextField(
               controller: row.amount,
               focusNode: row.amountFocus,
@@ -511,7 +511,12 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
               inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9./~]'))],
               onChanged: (_) => _markDirty(),
               onSubmitted: (_) => _goToNextRow(index),
-              decoration: const InputDecoration(hintText: '양', isDense: true),
+              decoration: const InputDecoration(
+                hintText: '양',
+                isDense: true,
+                // 기본 좌우 여백(12)으로는 세 자리 숫자가 잘려서 줄인다.
+                contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+              ),
             ),
           ),
           const SizedBox(width: 6),

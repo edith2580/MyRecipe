@@ -1,46 +1,52 @@
-import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
-/// 레시피 사진을 앱 전용 폴더(documents/images)에 보관한다.
-/// DB에는 파일 이름만 저장하므로 백업/복원 시 기기가 바뀌어도 경로가 깨지지 않는다.
+import 'image_backend.dart';
+import 'image_backend_create_io.dart'
+    if (dart.library.js_interop) 'image_backend_create_web.dart'
+    as platform;
+
+/// 레시피 사진 보관소.
+/// - Android / iOS: 앱 전용 폴더(documents/images)의 파일
+/// - Web: IndexedDB
+/// DB에는 사진 이름만 저장하므로 백업/복원 시 기기가 바뀌어도 경로가 깨지지 않는다.
 class ImageStorage {
   ImageStorage._();
 
-  static late Directory _dir;
+  static late ImageBackend _backend;
   static const _uuid = Uuid();
 
-  static Directory get directory => _dir;
-
-  /// [baseDir] 는 테스트용. 기본값은 앱 문서 폴더
-  static Future<void> init({Directory? baseDir}) async {
-    final docs = baseDir ?? await getApplicationDocumentsDirectory();
-    _dir = Directory(p.join(docs.path, 'images'));
-    if (!await _dir.exists()) await _dir.create(recursive: true);
+  /// [baseDirPath] 는 모바일 테스트용 폴더. 기본값은 앱 문서 폴더
+  static Future<void> init({String? baseDirPath}) async {
+    _backend = await platform.createImageBackend(baseDirPath: baseDirPath);
   }
 
-  static File fileFor(String name) => File(p.join(_dir.path, name));
+  /// 테스트에서 저장 방식을 직접 지정할 때
+  @visibleForTesting
+  static void useBackend(ImageBackend backend) => _backend = backend;
 
-  /// 촬영/선택한 사진을 앱 폴더로 복사하고 새 파일 이름을 돌려준다.
+  /// 화면에 사진을 그릴 때 쓰는 ImageProvider (없는 사진이면 그리기 오류 → 대체 아이콘)
+  static ImageProvider provider(String name) => _backend.provider(name);
+
+  static Future<Uint8List?> read(String name) => _backend.read(name);
+
+  /// 촬영/선택한 사진을 보관소로 복사하고 새 이름을 돌려준다.
   static Future<String> import(XFile picked) async {
-    var ext = p.extension(picked.path).toLowerCase();
-    if (ext.isEmpty) ext = '.jpg';
+    var ext = p.extension(picked.name).toLowerCase();
+    if (ext.isEmpty || ext.length > 5) ext = '.jpg';
     final name = '${_uuid.v4()}$ext';
-    await picked.saveTo(fileFor(name).path);
+    await _backend.write(name, await picked.readAsBytes());
     return name;
   }
 
   static Future<void> writeBytes(String name, Uint8List bytes) =>
-      fileFor(_safeName(name)).writeAsBytes(bytes, flush: true);
+      _backend.write(_safeName(name), bytes);
 
-  static Future<void> delete(String name) async {
-    final f = fileFor(name);
-    if (await f.exists()) await f.delete();
-  }
+  static Future<void> delete(String name) => _backend.delete(name);
 
   static Future<void> deleteAll(Iterable<String> names) async {
     for (final n in names) {
@@ -48,12 +54,10 @@ class ImageStorage {
     }
   }
 
-  /// 어떤 레시피에서도 참조하지 않는 사진 파일을 정리한다.
+  /// 어떤 레시피에서도 참조하지 않는 사진을 정리한다.
   static Future<void> removeUnreferenced(Set<String> referenced) async {
-    await for (final entity in _dir.list()) {
-      if (entity is File && !referenced.contains(p.basename(entity.path))) {
-        await entity.delete();
-      }
+    for (final name in await _backend.names()) {
+      if (!referenced.contains(name)) await _backend.delete(name);
     }
   }
 

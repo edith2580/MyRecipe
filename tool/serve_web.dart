@@ -1,0 +1,51 @@
+// 빌드한 웹 버전(build/web)을 로컬에서 띄우는 간단한 정적 파일 서버.
+//
+//   flutter build web
+//   dart run tool/serve_web.dart        # http://127.0.0.1:8080
+//   dart run tool/serve_web.dart 9000   # 다른 포트
+import 'dart:io';
+
+const _types = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
+  '.wasm': 'application/wasm',
+  '.json': 'application/json',
+  '.css': 'text/css',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.bin': 'application/octet-stream',
+  '.frag': 'application/octet-stream',
+};
+
+Future<void> main(List<String> args) async {
+  final port = args.isEmpty ? 8080 : int.parse(args.first);
+  final root = Directory('build/web').absolute;
+  if (!root.existsSync()) {
+    stderr.writeln('build/web 이 없어요. 먼저 `flutter build web` 을 실행하세요.');
+    exit(1);
+  }
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+  stdout.writeln('나만의 레시피 웹: http://127.0.0.1:$port');
+
+  await for (final req in server) {
+    var path = Uri.decodeComponent(req.uri.path);
+    if (path.endsWith('/')) path += 'index.html';
+    final file = File('${root.path}$path');
+    if (path.contains('..') || !file.existsSync()) {
+      req.response.statusCode = HttpStatus.notFound;
+      await req.response.close();
+      continue;
+    }
+    final dot = path.lastIndexOf('.');
+    final ext = dot < 0 ? '' : path.substring(dot);
+    req.response.headers
+      ..set(HttpHeaders.contentTypeHeader, _types[ext] ?? 'application/octet-stream')
+      ..set(HttpHeaders.cacheControlHeader, 'no-cache');
+    await req.response.addStream(file.openRead());
+    await req.response.close();
+    stdout.writeln('${req.method} ${req.uri.path}');
+  }
+}

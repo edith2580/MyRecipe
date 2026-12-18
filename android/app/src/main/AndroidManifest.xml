@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- WebDAV 백업/복원, PDF 한글 폰트 다운로드 -->
+    <!-- WebDAV 백업/복원 (http 주소의 NAS 도 쓸 수 있도록 usesCleartextTraffic 허용) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="나만의 레시피"

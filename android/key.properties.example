@@ -1,0 +1,6 @@
+# 이 파일을 key.properties 로 복사한 뒤 값을 채우세요. (key.properties 는 git 에 올라가지 않습니다)
+# 키스토어는 tool/create_keystore.ps1 로 만들 수 있습니다.
+storeFile=keystore/my_recipe-release.jks
+storePassword=키스토어 비밀번호
+keyAlias=my_recipe
+keyPassword=키 비밀번호

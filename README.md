@@ -6,11 +6,13 @@ Flutter로 만든 개인 레시피 관리 앱입니다(Android · iOS · Web). �
 - **카테고리별 목록**: 메인 화면 상단 탭(전체 / 한식 / 양식 … / 미분류), 이름·재료 검색
 - **로컬 저장**: 모바일은 SQLite(`sqflite`) + 앱 전용 폴더의 사진 파일, 웹은 IndexedDB(`sembast_web`)
 - **간편 입력**
-  - 사진: 촬영 또는 갤러리 다중 선택, 첫 사진이 대표 사진
+  - 대표 사진: 촬영 또는 갤러리에서 1장 (목록·상세·PDF 맨 위)
   - 재료: 이름 / 양 / 단위(ml · g · T(큰술) · t(작은술)) 한 번 탭으로 선택
   - `간장 2T`, `물 500ml` 처럼 재료 칸에 한 줄로 쓰고 엔터 → 자동으로 나눠 넣고 다음 줄로 이동
-  - 내용(만드는 법) 자유 입력
+  - 자주 쓰는 재료(간장, 고추장, 설탕 …)를 골라 한 번에 추가
+  - 내용(만드는 법): [내용 추가] / [이미지 추가]로 글 단락과 사진을 원하는 순서로 쌓기
 - **PDF**: 레시피 상세 화면에서 PDF 공유(카카오톡·메일 등) / PDF로 저장
+  (1쪽 메뉴 이름·대표 사진, 2쪽 재료, 3쪽부터 만드는 법)
 - **WebDAV 백업·복원**: Nextcloud, 시놀로지 NAS, InfiniCLOUD 등에 전체 데이터(zip) 백업, 목록에서 골라 복원
 - **파일 백업·복원**: 같은 zip을 기기 파일로 저장하거나 파일에서 복원 (WebDAV 백업과 호환)
 
@@ -30,6 +32,31 @@ dart run tool/serve_web.dart   # http://127.0.0.1:8080
 - 웹 데이터는 브라우저의 IndexedDB에 저장됩니다(사이트 데이터를 지우면 함께 지워짐).
 - PDF 저장·공유와 파일 백업은 브라우저 다운로드로 동작합니다.
 - 브라우저에서 WebDAV를 쓰려면 서버가 CORS를 허용해야 합니다. 허용되지 않으면 파일 백업·복원을 이용하세요.
+
+## 릴리즈 빌드
+
+### Android 서명 키 (처음 한 번)
+스토어에 올리거나 업데이트를 이어서 내려면 같은 서명 키가 계속 필요합니다.
+```powershell
+powershell -ExecutionPolicy Bypass -File tool\create_keystore.ps1
+```
+- 비밀번호(영문·숫자·기호 6자 이상)를 입력하면 `android/keystore/my_recipe-release.jks`와
+  `android/key.properties`가 만들어집니다. 둘 다 git에 올라가지 않습니다.
+- **키스토어 파일과 비밀번호를 따로 백업하세요.** 잃어버리면 같은 앱으로 업데이트할 수 없습니다.
+- 이미 키가 있다면 `android/key.properties.example`을 `key.properties`로 복사해 값을 채워도 됩니다.
+- `key.properties`가 없으면 릴리즈 빌드를 디버그 키로 서명합니다(기기 설치 테스트용, 스토어 업로드 불가).
+
+### 빌드
+```bash
+flutter build apk --release                  # 모든 기기용 APK 하나 (약 70MB)
+flutter build apk --release --split-per-abi  # 기기 종류별 APK (각 약 27MB, 대부분 폰은 arm64-v8a)
+flutter build appbundle --release            # Play 스토어 업로드용 AAB
+flutter build web --release                  # 웹 (build/web 을 정적 호스팅)
+```
+- 결과물: `build/app/outputs/flutter-apk/`, `build/app/outputs/bundle/release/`, `build/web/`
+- 버전은 `pubspec.yaml`의 `version: 1.0.0+1`(이름+빌드 번호)을 올리면 됩니다. 스토어에 다시 올릴 때는 `+` 뒤 숫자를 늘려야 합니다.
+- 릴리즈 빌드는 R8로 코드·리소스를 줄입니다(`android/app/proguard-rules.pro`).
+- iOS 릴리즈(`flutter build ipa`)는 macOS + Xcode에서 Apple 개발자 계정으로 서명해야 합니다.
 
 ## 참고
 - PDF 한글 폰트: `assets/fonts/NotoSansKR-Regular.ttf`, `NotoSansKR-Bold.ttf`(SIL OFL 1.1)를 앱에 포함해
@@ -52,4 +79,5 @@ lib/
   services/backup_service.dart  WebDAV 백업·복원
   screens/                      메인, 상세, 입력, 카테고리 관리, 백업 화면
 tool/serve_web.dart             build/web 로컬 서버
+tool/create_keystore.ps1        Android 릴리즈 서명 키 만들기
 ```

@@ -1,0 +1,29 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "MyRecipe (Web - Chrome)",
+            "request": "launch",
+            "type": "dart",
+            "program": "lib/main.dart",
+            "deviceId": "chrome",
+            "flutterMode": "debug",
+            "args": [
+                "--web-port",
+                "8080"
+            ]
+        },
+        {
+            "name": "MyRecipe (Web - Edge)",
+            "request": "launch",
+            "type": "dart",
+            "program": "lib/main.dart",
+            "deviceId": "edge",
+            "flutterMode": "debug",
+            "args": [
+                "--web-port",
+                "8080"
+            ]
+        }
+    ]
+}
